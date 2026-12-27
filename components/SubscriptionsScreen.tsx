@@ -1,10 +1,9 @@
 // Subscriptions page (/subscriptions): track recurring bills, detect likely
 // subscriptions, and remind before renewal days. Due renewals are offered by
 // RenewalPrompt rather than booked here.
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useStore, Transaction } from '../context/Store';
 import { useDialog } from './ui/DialogProvider';
-import { requestNotificationPermission, scheduleSubscriptionReminders } from '../utils/notifications';
 import { addInterval, parseLocalDate, toLocalISODate } from '../utils/date';
 import { SUBSCRIPTION_CATEGORIES, getCategoryStyle } from '../constants/categories';
 
@@ -32,14 +31,6 @@ const SubscriptionsScreen: React.FC = () => {
 
     const activeSubscriptions = useMemo(() => {
         return subscriptions.filter(s => s.subscriptionStatus !== 'paused');
-    }, [subscriptions]);
-
-    // Renewal reminders. Missed renewals are no longer booked here: opening this
-    // page used to write charges silently. RenewalPrompt (in AppLayout) asks first.
-    useEffect(() => {
-        requestNotificationPermission().then(granted => {
-            if (granted) scheduleSubscriptionReminders(subscriptions);
-        });
     }, [subscriptions]);
 
     const stats = useMemo(() => {

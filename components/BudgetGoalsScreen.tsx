@@ -9,8 +9,7 @@ import { useFinancialInsight } from '../hooks/useFinancialInsight';
 import { getCurrencySymbol } from '../utils/currency';
 import { formatDisplayDate, parseLocalDate } from '../utils/date';
 import { formatMoney } from '../utils/format';
-import { Link } from 'react-router';
-import { ROUTES } from '../routes';
+import { AI_FEATURES_ENABLED } from '../constants/app';
 
 
 const ProgressRing: React.FC<{ percentage: number, color: string, size?: number }> = ({ percentage, color, size = 60 }) => {
@@ -227,19 +226,13 @@ const BudgetGoalsScreen: React.FC = () => {
             <div className="flex flex-col gap-1">
                     <h1 className="text-4xl md:text-5xl font-black text-text-light-main dark:text-text-dark-main tracking-tight">Budget & Goals</h1>
                     <p className="text-text-light-muted dark:text-text-dark-muted text-lg">Set your budgets & goals.</p>
-                    {/* Phones have no Vault tab, so it's offered here (lg+ has it in the sidebar) */}
-                    <Link to={ROUTES.VAULT}
-                      className="lg:hidden mt-3 w-fit flex items-center gap-2 px-4 py-2 rounded-full bg-violet-500/10 text-violet-600 dark:text-violet-300 text-sm font-bold border border-violet-500/20 hover:bg-violet-500/20 transition-colors">
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">savings</span>Impulse Vault
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                    </Link>
                 </div>
             <div className="flex flex-col items-center justify-center gap-6 text-center">
                 
                 <div className="flex bg-gray-100 dark:bg-surface-darker p-1.5 rounded-2xl border border-border-light dark:border-border-dark shadow-sm">
                     <button onClick={() => setActiveTab('budget')} className={`px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'budget' ? 'bg-primary text-[#131811] shadow-glow' : 'text-text-light-muted hover:text-text-light-main'}`}>Budget</button>
                     <button onClick={() => setActiveTab('goals')} className={`px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'goals' ? 'bg-primary text-[#131811] shadow-glow' : 'text-text-light-muted hover:text-text-light-main'}`}>Goals</button>
-                    <button onClick={() => setActiveTab('ai')} className={`px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'ai' ? 'bg-indigo-500 text-white shadow-glow' : 'text-text-light-muted hover:text-text-light-main'}`}>Advisor</button>
+                    {AI_FEATURES_ENABLED && <button onClick={() => setActiveTab('ai')} className={`px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'ai' ? 'bg-indigo-500 text-white shadow-glow' : 'text-text-light-muted hover:text-text-light-main'}`}>Advisor</button>}
                 </div>
             </div>
 

@@ -30,16 +30,13 @@ import {
   reauthenticateWithCredential,
   EmailAuthProvider
 } from 'firebase/auth';
-import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, query, where, onSnapshot, getDocs, doc, deleteDoc, Timestamp, setDoc, getDoc, updateDoc, deleteField, writeBatch, increment, arrayUnion, arrayRemove, type DocumentReference } from 'firebase/firestore';
-import { checkBudgetThresholds, checkCategoryBudgets, checkDailyReminder, checkMonthlySummary } from '../utils/notifications';
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, query, where, onSnapshot, getDocs, doc, deleteDoc, Timestamp, setDoc, getDoc, updateDoc, deleteField, writeBatch, type DocumentReference } from 'firebase/firestore';
 // Gemini API helpers
 import { createGeminiClient, GEMINI_MODEL } from "../utils/gemini";
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES, DEFAULT_PAYMENT_METHODS } from '../constants/categories';
 import { toLocalISODate, addInterval } from '../utils/date';
-import { STORAGE_KEYS, UNDO_WINDOW_MS, MAX_STORED_NOTIFICATIONS } from '../constants/app';
-import { playTone } from '../utils/sounds';
+import { STORAGE_KEYS, UNDO_WINDOW_MS } from '../constants/app';
 import { settleWrite } from '../utils/offline';
-import type { SplitBill } from '../utils/split';
 
 // --- SECURITY HELPERS ---
 /** SHA-256 hash a string using the Web Crypto API. Returns a lowercase hex digest. */
@@ -58,14 +55,15 @@ const isValidPin = (pin: string) => /^\d{4}$/.test(pin);
 const isHashedPin = (stored: string) => /^[0-9a-f]{64}$/.test(stored);
 
 // --- FIREBASE CONFIGURATION ---
+// Values come from .env.local (see .env.example), so the repo holds no project keys.
 const firebaseConfig = {
-  apiKey: "AIzaSyBryZdhGRp05tY9e6gv79z4mA1hDyXlQ8U",
-  authDomain: "expensetracker-pro-35f24.firebaseapp.com",
-  projectId: "expensetracker-pro-35f24",
-  storageBucket: "expensetracker-pro-35f24.firebasestorage.app",
-  messagingSenderId: "360942386894",
-  appId: "1:360942386894:web:61043d1a8ac7a65f64da9f",
-  measurementId: "G-PXC2T5SKGB"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
 // Initialize Firebase App
@@ -123,17 +121,6 @@ export interface Transaction {
   createdAt?: { seconds: number, nanoseconds: number };
 }
 
-export interface ImpulseItem {
-  id: string;
-  name: string;
-  price: number;
-  link?: string;
-  image?: string;
-  createdAt: number;
-  durationHours: number; // How long the item is locked
-  userId?: string;
-}
-
 export interface SavingsGoal {
   id: string;
   name: string;
@@ -141,15 +128,6 @@ export interface SavingsGoal {
   currentAmount: number;
   targetDate: string;
   icon: string;
-}
-
-export interface AppNotification {
-  id: string;
-  title: string;
-  body: string;
-  timestamp: number;
-  read: boolean;
-  type: 'info' | 'warning' | 'success' | 'alert';
 }
 
 export interface QuickShortcut {
@@ -175,12 +153,6 @@ export interface UserSettings {
   shakeToLock?: boolean;
   appPin?: string | null; 
   biometricEnabled?: boolean; 
-  /** True when this account has turned on push notifications on at least one device. */
-  pushEnabled?: boolean;
-  /** Split Bill: shared expenses with friends (see utils/split.ts). */
-  splitBills?: SplitBill[];
-  /** Split Bill: friends' names, most recent first. */
-  splitFriends?: string[];
   paymentMethods: string[];
   expenseCategories: string[];
   incomeCategories: string[];
@@ -193,20 +165,10 @@ export interface UserSettings {
   location?: string;
   mfaEnabled?: boolean;
   financialGoal?: 'saving' | 'debt' | 'tracking' | 'investing';
-  notificationPrefs: {
-    dailyCheckIn: boolean;
-    budgetThresholds: boolean;
-    monthlyInsights: boolean;
-    tipsAndTricks: boolean;
-  };
-  notificationTune: string;
   quickShortcuts?: QuickShortcut[];
 }
 
 /** Answers collected by the onboarding screen. */
-/** Outcome of turning on push notifications. */
-export type PushResult = 'enabled' | 'denied' | 'unsupported' | 'not-configured' | 'error';
-
 export interface OnboardingData {
   name: string;
   age: string;
@@ -239,9 +201,6 @@ interface StoreContextType {
   loading: boolean;
   /** All of the user's transactions, newest first by creation time. */
   transactions: Transaction[];
-  impulseItems: ImpulseItem[];
-  /** In-app notification history, newest first (kept in localStorage). */
-  notifications: AppNotification[];
 
   // --- Auth ---
   login: (email: string, pass: string) => Promise<void>;
@@ -270,11 +229,6 @@ interface StoreContextType {
   /** Re-create a deleted transaction with its original id (used by Undo). */
   restoreTransaction: (tx: Transaction) => Promise<void>;
   clearAllTransactions: () => Promise<void>;
-
-  // --- Impulse Vault ---
-  addImpulseItem: (item: Omit<ImpulseItem, 'id' | 'userId'>) => Promise<void>;
-  /** Remove an item. With `resisted`, its price is added to realised savings. */
-  deleteImpulseItem: (id: string, resisted?: boolean) => Promise<void>;
 
   // --- Shared UI state ---
   /** Transaction open in the details panel, or null when it's closed. */
@@ -313,25 +267,6 @@ interface StoreContextType {
   lockApp: () => void;
   /** Ask the device for biometric confirmation, and unlock on success. */
   verifyBiometric: () => Promise<boolean>;
-
-  // --- Notifications ---
-  /** Add a notification (skipped if the same one is already unread) and play the chosen tone. */
-  addNotification: (title: string, body: string, type?: AppNotification['type']) => void;
-  /**
-   * Turn on push notifications for this device (works when the app is closed).
-   * Needs VITE_FCM_VAPID_KEY and a server sender (see functions/). Resolves to
-   * what happened, so the UI can explain it.
-   */
-  enablePushNotifications: () => Promise<PushResult>;
-  /** Stop push notifications on this device. */
-  disablePushNotifications: () => Promise<void>;
-  /** Mark every notification read. */
-  markNotificationsRead: () => void;
-  /** Mark one notification read or unread. */
-  setNotificationRead: (id: string, read: boolean) => void;
-  /** Remove one notification. */
-  deleteNotification: (id: string) => void;
-  clearNotifications: () => void;
 
   // --- AI ---
   /** Ask Gemini for a spending audit. Resolves to its raw JSON text, or an error message. */
@@ -395,7 +330,6 @@ const guestSettings = (): UserSettings => ({
 interface GuestData {
   settings: UserSettings | null;
   transactions: Transaction[];
-  impulseItems: ImpulseItem[];
 }
 
 /** Saved Guest-mode data, or null if there is none or it can't be read. */
@@ -403,7 +337,7 @@ const readGuestData = (): GuestData | null => {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.DEMO_DATA);
     const data = raw ? JSON.parse(raw) : null;
-    if (!data || !Array.isArray(data.transactions) || !Array.isArray(data.impulseItems)) return null;
+    if (!data || !Array.isArray(data.transactions) ) return null;
     return data as GuestData;
   } catch {
     return null;
@@ -436,25 +370,6 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
   
   // Data Collections
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [impulseItems, setImpulseItems] = useState<ImpulseItem[]>([]);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-
-  // Load notifications from local storage on mount
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
-    if (saved) {
-      try {
-        setNotifications(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to parse notifications", e);
-      }
-    }
-  }, []);
-
-  // Sync notifications to local storage
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(notifications));
-  }, [notifications]);
 
   const transactionsRef = useRef<Transaction[]>([]);
   useEffect(() => { transactionsRef.current = transactions; }, [transactions]);
@@ -470,7 +385,6 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
     setUser(GUEST_USER);
     setUserSettings(saved?.settings ?? guestSettings());
     setTransactions(saved?.transactions ?? []);
-    setImpulseItems(saved?.impulseItems ?? []);
     setLoading(false);
   }, []);
 
@@ -479,12 +393,12 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
   useEffect(() => {
     if (!isDemo) return;
     try {
-      const data: GuestData = { settings: userSettings, transactions, impulseItems };
+      const data: GuestData = { settings: userSettings, transactions };
       localStorage.setItem(STORAGE_KEYS.DEMO_DATA, JSON.stringify(data));
     } catch (err) {
       console.warn('Could not save Guest-mode data:', err);
     }
-  }, [isDemo, userSettings, transactions, impulseItems]);
+  }, [isDemo, userSettings, transactions]);
   const [viewingTransaction, setViewingTransaction] = useState<Transaction | null>(null);
   const [widgets, setWidgets] = useState<Record<string, boolean>>({
     streak: true, balance: true, income: true, expense: true, breakdown: true, recent: true, quickAdd: true
@@ -526,13 +440,8 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
       setTransactions(txData);
     });
 
-    const qImpulse = query(collection(db, 'impulse_items'), where('userId', '==', user.uid));
-    const unsubImpulse = onSnapshot(qImpulse, (snapshot) => {
-      const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as ImpulseItem[];
-      setImpulseItems(items.sort((a,b) => b.createdAt - a.createdAt));
-    });
 
-    return () => { unsubTx(); unsubImpulse(); };
+    return () => { unsubTx(); };
   }, [user, isDemo]);
 
   // Apply the theme whenever the setting changes. It used to be applied only
@@ -556,25 +465,6 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, isDemo, transactions.length]);
 
-
-  // 3. Notification Observer
-  useEffect(() => {
-    if (!userSettings?.notificationPrefs) return;
-
-    // Check budget thresholds when transactions or limit changes
-    checkBudgetThresholds(transactions, userSettings.monthlyExpenseLimit || 0, userSettings.notificationPrefs, addNotification);
-    checkCategoryBudgets(transactions, userSettings.categoryBudgets || {}, userSettings.notificationPrefs, addNotification);
-    
-    // Check monthly summary
-    checkMonthlySummary(transactions, userSettings.notificationPrefs, addNotification);
-
-    // Set up a timer for the daily 9 PM reminder
-    const timer = setInterval(() => {
-        checkDailyReminder(userSettings.notificationPrefs, addNotification);
-    }, 60000); // Check every minute
-
-    return () => clearInterval(timer);
-  }, [transactions, userSettings?.monthlyExpenseLimit, userSettings?.categoryBudgets, userSettings?.notificationPrefs]);
 
   // 4. User Settings Listener
   useEffect(() => {
@@ -610,16 +500,6 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
           location: data.location || '',
           mfaEnabled: data.mfaEnabled || false,
           financialGoal: data.financialGoal || 'tracking',
-          notificationPrefs: data.notificationPrefs || {
-            dailyCheckIn: true,
-            budgetThresholds: true,
-            monthlyInsights: true,
-            tipsAndTricks: true
-          },
-          notificationTune: data.notificationTune || 'Aurora',
-          pushEnabled: data.pushEnabled ?? false,
-          splitBills: data.splitBills || [],
-          splitFriends: data.splitFriends || [],
         };
         setUserSettings(settings);
         setPinState(data.appPin || null);
@@ -759,13 +639,6 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
       monthlyIncomeGoal: data.income, monthlyExpenseLimit: data.budget,
       financialGoal: data.goal, hasCompletedOnboarding: true,
       ...(data.avatar ? { avatar: data.avatar } : {}),
-      notificationPrefs: {
-        dailyCheckIn: true,
-        budgetThresholds: true,
-        monthlyInsights: true,
-        tipsAndTricks: true
-      },
-      notificationTune: 'Aurora'
     });
 
     if (data.initialBalance > 0) {
@@ -915,76 +788,6 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
     await settleWrite(deleteDoc(doc(db, 'transactions', id)));
   };
 
-  // The duplicate check reads a ref, not the state updater, so the tone plays
-  // once per real notification (updaters can run twice in development).
-  const notificationsRef = useRef<AppNotification[]>([]);
-  useEffect(() => { notificationsRef.current = notifications; }, [notifications]);
-
-  const addNotification = (title: string, body: string, type: AppNotification['type'] = 'info') => {
-    if (notificationsRef.current.some(n => n.title === title && n.body === body && !n.read)) return;
-    const newNotif: AppNotification = { id: crypto.randomUUID(), title, body, timestamp: Date.now(), read: false, type };
-    notificationsRef.current = [newNotif, ...notificationsRef.current];
-    setNotifications(prev => [newNotif, ...prev].slice(0, MAX_STORED_NOTIFICATIONS));
-    playTone(userSettings?.notificationTune);
-  };
-
-  // --- Push notifications (Firebase Cloud Messaging) ---
-  // The device's token is stored on the user document (pushTokens); a server
-  // function (functions/index.js) sends reminders to it. firebase/messaging is
-  // imported on demand so it isn't in the startup bundle.
-  const PUSH_TOKEN_KEY = 'push:token';
-  const enablePushNotifications = async (): Promise<PushResult> => {
-    const vapidKey = import.meta.env.VITE_FCM_VAPID_KEY as string | undefined;
-    if (!vapidKey) return 'not-configured';
-    if (!user || isDemo) return 'unsupported';
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'unsupported';
-    try {
-      const { isSupported, getMessaging, getToken } = await import('firebase/messaging');
-      if (!(await isSupported())) return 'unsupported';
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') return 'denied';
-      const registration = await navigator.serviceWorker.ready;
-      const token = await getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: registration });
-      if (!token) return 'error';
-      localStorage.setItem(PUSH_TOKEN_KEY, token);
-      await settleWrite(setDoc(doc(db, 'users', user.uid), { pushTokens: arrayUnion(token), pushEnabled: true }, { merge: true }));
-      return 'enabled';
-    } catch (err) {
-      console.error('Push setup failed', err);
-      return 'error';
-    }
-  };
-
-  const disablePushNotifications = async () => {
-    const token = localStorage.getItem(PUSH_TOKEN_KEY);
-    localStorage.removeItem(PUSH_TOKEN_KEY);
-    if (!user || isDemo) return;
-    try {
-      if (token) {
-        const { getMessaging, deleteToken } = await import('firebase/messaging');
-        await deleteToken(getMessaging(app)).catch(() => {});
-      }
-      await settleWrite(setDoc(doc(db, 'users', user.uid), { ...(token ? { pushTokens: arrayRemove(token) } : {}), pushEnabled: false }, { merge: true }));
-    } catch (err) {
-      console.error('Push removal failed', err);
-    }
-  };
-
-  const markNotificationsRead = () => {
-    setNotifications(prev => prev.map(n => ({...n, read: true})));
-  };
-
-  const setNotificationRead = (id: string, read: boolean) => {
-    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read } : n)));
-  };
-
-  const deleteNotification = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
-
-  const clearNotifications = () => {
-    setNotifications([]);
-  };
   
   const clearAllTransactions = async () => {
       if (!user || transactions.length === 0) return;
@@ -1033,29 +836,6 @@ export const StoreProvider = ({ children }: PropsWithChildren) => {
     setUndoState({ show: false, item: null });
   };
 
-  const addImpulseItem = async (item: Omit<ImpulseItem, 'id' | 'userId'>) => {
-    if (!user) throw new Error("User not authenticated");
-    if (isDemo) {
-      setImpulseItems(prev => [{ ...item, id: crypto.randomUUID(), userId: user.uid }, ...prev]);
-      return;
-    }
-    await settleWrite(addDoc(collection(db, 'impulse_items'), { ...item, userId: user.uid }));
-  };
-
-  const deleteImpulseItem = async (id: string, resisted: boolean = false) => {
-    if (!user || !userSettings) return;
-    const item = impulseItems.find(i => i.id === id);
-    if (isDemo) {
-      if (resisted && item) updateUserSettings({ realizedSavings: (userSettings.realizedSavings || 0) + item.price });
-      setImpulseItems(prev => prev.filter(i => i.id !== id));
-      return;
-    }
-    if (resisted && item) {
-      // increment() is atomic, so two devices resisting at once both count.
-      await settleWrite(setDoc(doc(db, 'users', user.uid), { realizedSavings: increment(item.price) }, { merge: true }));
-    }
-    await settleWrite(deleteDoc(doc(db, 'impulse_items', id)));
-  };
 
   // --- AI ---
   const generateFinancialAudit = async () => {
@@ -1179,7 +959,6 @@ Respond with JSON only.`;
     exportedAt: new Date().toISOString(),
     transactions,
     userSettings,
-    impulseItems,
   });
 
   const importAllData = async (data: any) => {
@@ -1191,11 +970,6 @@ Respond with JSON only.`;
       const { id, ...rest } = tx;
       batch.set(doc(collection(db, 'transactions')), { ...rest, userId: user.uid });
     });
-    // Write impulse items
-    (data.impulseItems || []).forEach((item: any) => {
-      const { id, ...rest } = item;
-      batch.set(doc(collection(db, 'impulse_items')), { ...rest, userId: user.uid });
-    });
     // Write settings
     if (data.userSettings) {
       batch.set(doc(db, 'users', user.uid), { ...data.userSettings }, { merge: true });
@@ -1205,10 +979,10 @@ Respond with JSON only.`;
 
   return (
     <StoreContext.Provider value={{
-      user, userSettings, loading, transactions, impulseItems, login, signup, googleLogin, loginWithProvider, resetPassword, logout, 
+      user, userSettings, loading, transactions, login, signup, googleLogin, loginWithProvider, resetPassword, logout, 
       updatePassword, deleteAccount, refreshUser,
       addTransaction, deleteTransaction, updateTransaction, restoreTransaction, clearAllTransactions,
-      addImpulseItem, deleteImpulseItem, viewingTransaction, setViewingTransaction,
+      viewingTransaction, setViewingTransaction,
       widgets, toggleWidget, widgetOrder, updateWidgetOrder, completeOnboarding, updateUserSettings, 
       toggleTheme: async () => { const newTheme = userSettings?.theme === 'light' ? 'dark' : 'light'; updateUserSettings({ theme: newTheme }); },
       enableDemo: () => {
@@ -1218,13 +992,12 @@ Respond with JSON only.`;
         setUser(GUEST_USER);
         setUserSettings(guestSettings());
         setTransactions([]);
-        setImpulseItems([]);
         setLoading(false);
         localStorage.setItem(STORAGE_KEYS.DEMO_MODE, '1');
       }, isDemo,
       isPinSet: !!appPin, isAppLocked, setAppPin, removeAppPin, unlockApp, lockApp,
       undoState, showUndo, clearUndo,
-      notifications, addNotification, enablePushNotifications, disablePushNotifications, markNotificationsRead, setNotificationRead, deleteNotification, clearNotifications,
+      
       generateFinancialAudit, verifyBiometric, sendVerificationEmail, reauthenticate,
       exportAllData, importAllData,
     }}>

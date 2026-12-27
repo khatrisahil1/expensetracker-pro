@@ -15,11 +15,11 @@ import { getPeriodRange, shiftPeriod, isInRange, PeriodMode } from '../utils/per
 import { formatMoney } from '../utils/format';
 import { useCountUp } from '../hooks/useCountUp';
 import PaymentModeBreakdown from './PaymentModeBreakdown';
-import NotificationsPanel from './NotificationsPanel';
 import WrappedAvatar from './wrapped/WrappedAvatar';
 import { celebrate } from '../utils/celebrate';
 import { sumTotals, signedAmount, calculateStreak, topCategories, percentChange } from '../utils/transactionStats';
 import { useFinancialInsight } from '../hooks/useFinancialInsight';
+import { AI_FEATURES_ENABLED } from '../constants/app';
 import { STORAGE_KEYS } from '../constants/app';
 import CSVImportModal from './CSVImportModal';
 import QuickShortcutsWidget from './QuickShortcutsWidget';
@@ -290,8 +290,7 @@ const RealWaveGraph: React.FC<{ data: number[], color: string }> = ({ data, colo
 // --- MAIN DASHBOARD COMPONENT ---
 const DashboardScreen: React.FC = () => {
   const navigate = useNavigate();
-  const { userSettings, transactions, addTransaction, deleteTransaction, loading, toggleTheme, widgets, toggleWidget, widgetOrder, updateWidgetOrder, setViewingTransaction, updateUserSettings, lockApp, showUndo, notifications } = useStore();
-  const unreadNotifications = notifications.filter(n => !n.read).length;
+  const { userSettings, transactions, addTransaction, deleteTransaction, loading, toggleTheme, widgets, toggleWidget, widgetOrder, updateWidgetOrder, setViewingTransaction, updateUserSettings, lockApp, showUndo } = useStore();
   const dialog = useDialog();
   const { isInstallable, install } = usePWAInstall();
   // Local State
@@ -300,7 +299,6 @@ const DashboardScreen: React.FC = () => {
   /** The balance card's period chip cycles through these on each tap. */
   const cyclePeriod = () => setDashboardViewMode(m => NEXT_PERIOD[m]);
   const [dashboardDate, setDashboardDate] = useState(new Date());
-  const [showNotifications, setShowNotifications] = useState(false);
   
   // UI Toggles
   const [showExportModal, setShowExportModal] = useState(false);
@@ -975,17 +973,11 @@ const DashboardScreen: React.FC = () => {
 
         </div>
         <div className="flex justify-end items-center gap-2">
+          {AI_FEATURES_ENABLED && (
           <button onClick={() => { setInsightOpen(true); resetInsight(); handleInsight(); }} className="flex items-center justify-center size-10 rounded-full bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark text-text-light-muted dark:text-text-dark-muted hover:text-primary hover:border-primary transition-all duration-200 ease-out shadow-sm relative overflow-hidden hover:scale-[1.05] active:scale-[0.95]" title="Gemini Neural Insight">
             <span aria-hidden="true" className="material-symbols-outlined text-[22px]">magic_button</span>
           </button>
-          <button onClick={() => setShowNotifications(true)} aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`} className="relative flex items-center justify-center size-10 rounded-full bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark text-text-light-muted dark:text-text-dark-muted hover:text-primary hover:border-primary transition-all duration-200 ease-out shadow-sm relative overflow-hidden hover:scale-[1.05] active:scale-[0.95]" title="Notifications">
-            <span aria-hidden="true" className="material-symbols-outlined text-[22px]">notifications</span>
-            {unreadNotifications > 0 && (
-              <span key={unreadNotifications} className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-background-light dark:border-background-dark animate-pop">
-                {unreadNotifications > 9 ? '9+' : unreadNotifications}
-              </span>
-            )}
-          </button>
+          )}
 
 
         
@@ -1031,8 +1023,6 @@ const DashboardScreen: React.FC = () => {
             </React.Fragment>
         ))}
       </div>
-
-      {showNotifications && <NotificationsPanel onClose={() => setShowNotifications(false)} />}
     </div>
   );
 };
