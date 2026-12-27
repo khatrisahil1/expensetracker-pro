@@ -13,12 +13,9 @@ import { PinLockScreen } from '../components/PinLockScreen';
 const DashboardScreen = lazy(() => import('../components/DashboardScreen'));
 const TransactionsScreen = lazy(() => import('../components/TransactionsScreen').then(m => ({ default: m.TransactionsScreen })));
 const TransactionsCalendarScreen = lazy(() => import('../components/TransactionsCalendarScreen'));
-const ImpulseVaultScreen = lazy(() => import('../components/ImpulseVaultScreen'));
 const SubscriptionsScreen = lazy(() => import('../components/SubscriptionsScreen'));
 const BudgetGoalsScreen = lazy(() => import('../components/BudgetGoalsScreen'));
 const SettingsScreen = lazy(() => import('../components/SettingsScreen'));
-const SimulatorScreen = lazy(() => import('../components/SimulatorScreen'));
-const SplitBillScreen = lazy(() => import('../components/SplitBillScreen'));
 
 /** Where a signed-in user was headed before being sent to /login. */
 type RedirectState = { from?: string } | null;
@@ -83,12 +80,9 @@ const AppRoutes: React.FC = () => (
           <Route index element={<DashboardScreen />} />
           <Route path={ROUTES.TRANSACTIONS} element={<TransactionsScreen />} />
           <Route path={ROUTES.TRANSACTION_HISTORY} element={<TransactionsCalendarScreen />} />
-          <Route path={ROUTES.VAULT} element={<ImpulseVaultScreen />} />
           <Route path={ROUTES.SUBSCRIPTIONS} element={<SubscriptionsScreen />} />
           <Route path={ROUTES.BUDGET} element={<BudgetGoalsScreen />} />
           <Route path={ROUTES.SETTINGS} element={<SettingsScreen />} />
-          <Route path={ROUTES.SIMULATOR} element={<SimulatorScreen />} />
-          <Route path={ROUTES.SPLIT_BILL} element={<SplitBillScreen />} />
         </Route>
       </Route>
     </Route>

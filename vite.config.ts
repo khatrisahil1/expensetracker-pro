@@ -1,5 +1,5 @@
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import basicSsl from '@vitejs/plugin-basic-ssl';
@@ -38,7 +38,6 @@ const retireOldServiceWorkers = (): Plugin => ({
 });
 
 export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, '.', '');
     // `npm run dev:phone`: serve on the Wi-Fi network over HTTPS so a phone can
     // open it. HTTPS matters: on a plain http://192.168.x.x address browsers
     // disable crypto.randomUUID, crypto.subtle (PIN hashing), the camera and
@@ -73,8 +72,6 @@ export default defineConfig(({ mode }) => {
             ],
 
             workbox: {
-              // Push notification handlers (public/push-sw.js).
-              importScripts: ['/push-sw.js'],
               // The app uses client-side routes (/budget, /settings, ...). Offline, any
               // page URL must load the app shell so the router can render it. Serving
               // offline.html here broke every deep link and refresh while offline.
@@ -125,11 +122,6 @@ export default defineConfig(({ mode }) => {
             },
           })
       ],
-      define: {
-        // Support both `GEMINI_API_KEY` and `VITE_GEMINI_API_KEY` env var naming conventions.
-        'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY),
-        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY)
-      },
       build: {
         rollupOptions: {
           output: {

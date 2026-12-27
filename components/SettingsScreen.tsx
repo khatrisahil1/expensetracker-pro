@@ -21,31 +21,20 @@ import AvatarEditor from './AvatarEditor';
 import { celebrate } from '../utils/celebrate';
 import { downloadFile, downloadTransactionsCsv } from '../utils/csv';
 import { toLocalISODate } from '../utils/date';
-import { requestNotificationPermission } from '../utils/notifications';
-import { NOTIFICATION_TONES, TONE_DESCRIPTIONS, isTone, playTone, type NotificationTone } from '../utils/sounds';
 import { CURRENCIES, getCurrencySymbol } from '../utils/currency';
 
 /** Detail pages, in the order they appear in the list. */
-type Section = 'personal' | 'security' | 'notifications' | 'general' | 'categories' | 'data' | 'help';
-const SECTIONS: Section[] = ['personal', 'security', 'notifications', 'general', 'categories', 'data', 'help'];
+type Section = 'personal' | 'security' | 'general' | 'categories' | 'data' | 'help';
+const SECTIONS: Section[] = ['personal', 'security', 'general', 'categories', 'data', 'help'];
 
 const TITLES: Record<Section, string> = {
   personal: 'Personal Information',
   security: 'Sign-In & Security',
-  notifications: 'Notifications',
   general: 'Currency & Appearance',
   categories: 'Categories & Payment Methods',
   data: 'Export & Backup',
   help: 'Help & Support',
 };
-
-const NOTIFICATION_PREFS = [
-  { id: 'dailyCheckIn', label: 'Daily reminder', desc: 'A nudge at 9 PM to log the day’s spending' },
-  { id: 'budgetThresholds', label: 'Budget alerts', desc: 'When a category reaches 80% of its cap' },
-  { id: 'monthlyInsights', label: 'Monthly summary', desc: 'Last month’s totals, on the 1st' },
-  { id: 'tipsAndTricks', label: 'Tips', desc: 'Occasional money tips and new features' },
-] as const;
-type NotifPrefs = Record<(typeof NOTIFICATION_PREFS)[number]['id'], boolean>;
 
 // Single source of truth: the "version" in package.json (only that field is bundled).
 const APP_VERSION = version;
@@ -54,7 +43,6 @@ const SettingsScreen: React.FC = () => {
   const {
     logout, user, updateUserSettings, userSettings, toggleTheme, updatePassword, deleteAccount,
     setAppPin, removeAppPin, sendVerificationEmail, refreshUser, transactions, clearAllTransactions,
-    enablePushNotifications, disablePushNotifications,
   } = useStore();
 
   // --- Navigation -----------------------------------------------------------
@@ -86,8 +74,6 @@ const SettingsScreen: React.FC = () => {
   const [incomeCategories, setIncomeCategories] = useState<string[]>([]);
   const [newItems, setNewItems] = useState({ pay: '', exp: '', inc: '' });
 
-  const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>({ dailyCheckIn: true, budgetThresholds: true, monthlyInsights: true, tipsAndTricks: true });
-
   const [showPinSetup, setShowPinSetup] = useState(false);
   const [pinSetupStep, setPinSetupStep] = useState<1 | 2>(1);
   const [firstPin, setFirstPin] = useState('');
@@ -105,7 +91,6 @@ const SettingsScreen: React.FC = () => {
     setPaymentMethods(userSettings.paymentMethods || []);
     setExpenseCategories(userSettings.expenseCategories || []);
     setIncomeCategories(userSettings.incomeCategories || []);
-    if (userSettings.notificationPrefs) setNotifPrefs(userSettings.notificationPrefs as NotifPrefs);
   }, [userSettings]);
 
   const showToast = (msg: string, kind: 'success' | 'error' | 'info' = 'success') => dialog.toast(msg, kind);
@@ -119,7 +104,6 @@ const SettingsScreen: React.FC = () => {
   })();
   const isPasswordUser = !!user?.providerData?.some(p => p.providerId === 'password');
   const currency = userSettings?.currency || 'INR';
-  const enabledNotifs = NOTIFICATION_PREFS.filter(p => notifPrefs[p.id]).length;
   /** Distinct days with at least one entry. */
   const daysTracked = React.useMemo(() => new Set(transactions.map(t => t.date)).size, [transactions]);
 
@@ -205,40 +189,6 @@ const SettingsScreen: React.FC = () => {
     } finally {
       setIsSaving(false);
     }
-  };
-
-  // Push notifications for this device (works when the app is closed).
-  const pushConfigured = !!import.meta.env.VITE_FCM_VAPID_KEY;
-  const isGuest = !user?.email;
-  const [pushOn, setPushOn] = useState(() => { try { return !!localStorage.getItem('push:token'); } catch { return false; } });
-  const [pushBusy, setPushBusy] = useState(false);
-  const togglePush = async (next: boolean) => {
-    setPushBusy(true);
-    try {
-      if (!next) { await disablePushNotifications(); setPushOn(false); showToast('Push notifications off'); return; }
-      const result = await enablePushNotifications();
-      if (result === 'enabled') { setPushOn(true); showToast('Push notifications on 🔔'); }
-      else if (result === 'denied') showToast('Notifications are blocked. Allow them in your browser settings.', 'error');
-      else if (result === 'unsupported') showToast('This browser can’t receive push notifications. Try installing the app.', 'info');
-      else if (result === 'not-configured') showToast('Push isn’t set up for this app yet.', 'info');
-      else showToast('Couldn’t turn on push notifications.', 'error');
-    } finally {
-      setPushBusy(false);
-    }
-  };
-
-  /** Selected notification tone; older accounts without one use Aurora. */
-  const tone: NotificationTone = isTone(userSettings?.notificationTune) ? userSettings!.notificationTune as NotificationTone : 'Aurora';
-  const chooseTone = (t: NotificationTone) => {
-    playTone(t); // preview on every tap, even the current one
-    if (t !== tone) updateUserSettings({ notificationTune: t });
-  };
-
-  const toggleNotif = async (id: keyof NotifPrefs, next: boolean) => {
-    if (next) await requestNotificationPermission();
-    const updated = { ...notifPrefs, [id]: next };
-    setNotifPrefs(updated);
-    updateUserSettings({ notificationPrefs: updated });
   };
 
   // App lock.
@@ -399,36 +349,6 @@ const SettingsScreen: React.FC = () => {
           </div>
         );
 
-      case 'notifications':
-        return (
-          <div className="flex flex-col gap-8 stagger">
-            <Group header="Alerts" footer="Notifications need permission from your browser or phone. You’ll be asked the first time you turn one on.">
-              {NOTIFICATION_PREFS.map(p => (
-                <Row key={p.id} label={p.label} detail={p.desc} trailing={<Switch label={p.label} checked={notifPrefs[p.id]} onChange={v => toggleNotif(p.id, v)} />} />
-              ))}
-            </Group>
-            <Group header="When the app is closed"
-              footer={pushConfigured
-                ? 'Bill reminders and budget alerts arrive even when the app is closed. You can turn this off any time.'
-                : 'Not available yet: push needs a Web Push key and a reminder server to be set up (see the developer guide).'}>
-              <Row icon="notifications_active" tile="indigo" label="Push notifications" detail={pushConfigured ? (pushOn ? 'On for this device' : 'Off') : 'Coming soon'}
-                trailing={<Switch label="Push notifications" checked={pushOn} onChange={togglePush} busy={pushBusy} disabled={!pushConfigured || isGuest} />} />
-            </Group>
-            <Group header="Sound" footer="Tap a tone to hear it. It plays when a new notification arrives while the app is open.">
-              {NOTIFICATION_TONES.map(t => {
-                const selected = tone === t;
-                return (
-                  <Row key={t} icon={selected ? 'graphic_eq' : 'music_note'} tile={selected ? 'green' : 'gray'} label={t} detail={TONE_DESCRIPTIONS[t]}
-                    onClick={() => chooseTone(t)}
-                    trailing={
-                      <span className={`material-symbols-outlined text-[22px] text-primary transition-all duration-300 ${selected ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`} aria-hidden="true">check_circle</span>
-                    } />
-                );
-              })}
-            </Group>
-          </div>
-        );
-
       case 'general':
         return (
           <div className="flex flex-col gap-8 stagger">
@@ -571,7 +491,6 @@ const SettingsScreen: React.FC = () => {
       <Group header="Account">
         <Row icon="person" tile="green" label="Personal Information" detail="Name, photo, password" selected={desktopSection === 'personal'} onClick={() => open('personal')} />
         <Row icon="shield_lock" tile="blue" label="Sign-In & Security" detail="App Lock, email" value={userSettings?.appPin ? 'On' : 'Off'} selected={desktopSection === 'security'} onClick={() => open('security')} />
-        <Row icon="notifications" tile="red" label="Notifications" detail={`Sound: ${tone}`} value={`${enabledNotifs} of ${NOTIFICATION_PREFS.length}`} selected={desktopSection === 'notifications'} onClick={() => open('notifications')} />
       </Group>
 
       <Group header="Preferences">

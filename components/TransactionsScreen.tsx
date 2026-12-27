@@ -2,6 +2,7 @@
 // receipt with the camera (Gemini fills in the fields), plus recent activity.
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createGeminiClient, GEMINI_MODEL } from '../utils/gemini';
+import { AI_FEATURES_ENABLED } from '../constants/app';
 import { extractJsonObject } from '../utils/json';
 import { compressDataUrl, drawScaledJpeg, RECEIPT_MAX_SIDE } from '../utils/image';
 import { useStore } from '../context/Store';
@@ -93,7 +94,7 @@ export const TransactionsScreen: React.FC = () => {
     const action = searchParams.get('action');
     if (!action) return;
     if (action === 'add') setTimeout(() => amountRef.current?.focus(), 300);
-    if (action === 'scan') setTimeout(() => { void startCamera(); }, 300);
+    if (action === 'scan' && AI_FEATURES_ENABLED) setTimeout(() => { void startCamera(); }, 300);
     setSearchParams({}, { replace: true });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -262,12 +263,6 @@ export const TransactionsScreen: React.FC = () => {
       <div className="flex flex-col gap-1 mb-8">
         <h1 className="text-4xl md:text-5xl font-black text-text-light-main dark:text-text-dark-main">Transactions</h1>
         <p className="text-text-light-muted dark:text-text-dark-muted text-lg">Manage and track your activity effortlessly.</p>
-        {/* Shortcut to Split bills from the transactions page */}
-        <button type="button" onClick={() => navigate(ROUTES.SPLIT_BILL)}
-          className="mt-3 w-fit flex items-center gap-2 px-4 py-2 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 text-sm font-bold border border-orange-500/20 hover:bg-orange-500/20 transition-colors">
-          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">call_split</span>Split a bill with friends
-          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_forward</span>
-        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
@@ -321,7 +316,7 @@ export const TransactionsScreen: React.FC = () => {
                   </label>
                   <div className="relative group">
                     <input type="text" value={formData.merchant} onChange={(e) => handleMerchantChange(e.target.value)} className="w-full bg-gray-50 dark:bg-surface-darker border border-border-light dark:border-border-dark rounded-2xl p-4 text-sm font-bold focus:border-primary outline-none transition-all pr-14" placeholder={formData.type === 'income' ? 'e.g. Employer, Client' : 'e.g. Starbucks, Amazon'} />
-                    <button type="button" onClick={startCamera} aria-label="Scan a receipt" className="absolute right-2 top-1/2 -translate-y-1/2 size-10 flex items-center justify-center text-primary hover:bg-primary/10 rounded-xl transition-all"><span aria-hidden="true" className="material-symbols-outlined text-[22px]">qr_code_scanner</span></button>
+                    {AI_FEATURES_ENABLED && <button type="button" onClick={startCamera} aria-label="Scan a receipt" className="absolute right-2 top-1/2 -translate-y-1/2 size-10 flex items-center justify-center text-primary hover:bg-primary/10 rounded-xl transition-all"><span aria-hidden="true" className="material-symbols-outlined text-[22px]">qr_code_scanner</span></button>}
                   </div>
                 </div>
                 <div className="flex flex-col gap-2">
@@ -394,13 +389,14 @@ export const TransactionsScreen: React.FC = () => {
                   )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              {AI_FEATURES_ENABLED && <div className="grid grid-cols-2 gap-4">
                 <button type="button" onClick={startCamera} className="flex-1 bg-gray-100 dark:bg-surface-darker hover:bg-gray-200 dark:hover:bg-border-dark py-3.5 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all"><span aria-hidden="true" className="material-symbols-outlined text-[18px]">photo_camera</span>Scan Receipt</button>
                 <label className="flex-1 bg-gray-100 dark:bg-surface-darker hover:bg-gray-200 dark:hover:bg-border-dark py-3.5 rounded-2xl text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer transition-all"><span aria-hidden="true" className="material-symbols-outlined text-[18px]">cloud_upload</span>Upload File<input type="file" className="hidden" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if(f) { const r = new FileReader(); r.onloadend = async () => { try { const img = await compressDataUrl(r.result as string, RECEIPT_MAX_SIDE); setPreviewImage(img); analyzeReceipt(img); } catch (err: any) { setSaveStatus({ kind: 'error', message: err?.message || 'Could not read that image.' }); } }; r.readAsDataURL(f); }}} /></label>
                 
                 {/* Hidden Fallback Input for Camera */}
                 <input ref={fallbackInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if(f) { const r = new FileReader(); r.onloadend = () => analyzeReceipt(r.result as string); r.readAsDataURL(f); }}} />
               </div>
+              }
 
               <button type="submit" disabled={!formData.amount || !formData.merchant || isProcessing || isSaving} className="w-full bg-primary hover:bg-primary-hover text-[#131811] font-black py-5 rounded-[2rem] shadow-glow transition-all flex items-center justify-center gap-2 transform active:scale-[0.98] disabled:opacity-50 disabled:grayscale">
                 {isProcessing || isSaving ? <span aria-hidden="true" className="material-symbols-outlined animate-spin">sync</span> : <span aria-hidden="true" className="material-symbols-outlined">check_circle</span>}

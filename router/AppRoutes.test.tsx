@@ -28,12 +28,9 @@ vi.mock('../components/AppLayout', () => ({ default: () => <Outlet /> }));
 vi.mock('../components/DashboardScreen', () => ({ default: stub('DASHBOARD PAGE') }));
 vi.mock('../components/TransactionsScreen', () => ({ TransactionsScreen: stub('TRANSACTIONS PAGE') }));
 vi.mock('../components/TransactionsCalendarScreen', () => ({ default: stub('HISTORY PAGE') }));
-vi.mock('../components/ImpulseVaultScreen', () => ({ default: stub('VAULT PAGE') }));
 vi.mock('../components/SubscriptionsScreen', () => ({ default: stub('SUBSCRIPTIONS PAGE') }));
 vi.mock('../components/BudgetGoalsScreen', () => ({ default: stub('BUDGET PAGE') }));
 vi.mock('../components/SettingsScreen', () => ({ default: stub('SETTINGS PAGE') }));
-vi.mock('../components/SimulatorScreen', () => ({ default: stub('SIMULATOR PAGE') }));
-vi.mock('../components/SplitBillScreen', () => ({ default: stub('SPLIT BILL PAGE') }));
 
 // Imported after the mocks so it picks them up.
 const { default: AppRoutes } = await import('./AppRoutes');
@@ -119,8 +116,8 @@ describe('onboarding', () => {
 
   it('does not block pages while settings have not loaded (guest mode after refresh)', async () => {
     store = signedIn({ userSettings: null });
-    renderAt(ROUTES.VAULT);
-    expect(await screen.findByText('VAULT PAGE')).toBeTruthy();
+    renderAt(ROUTES.BUDGET);
+    expect(await screen.findByText('BUDGET PAGE')).toBeTruthy();
   });
 });
 
@@ -152,12 +149,9 @@ describe('every page route', () => {
     [ROUTES.DASHBOARD, 'DASHBOARD PAGE'],
     [ROUTES.TRANSACTIONS, 'TRANSACTIONS PAGE'],
     [ROUTES.TRANSACTION_HISTORY, 'HISTORY PAGE'],
-    [ROUTES.VAULT, 'VAULT PAGE'],
     [ROUTES.SUBSCRIPTIONS, 'SUBSCRIPTIONS PAGE'],
     [ROUTES.BUDGET, 'BUDGET PAGE'],
     [ROUTES.SETTINGS, 'SETTINGS PAGE'],
-    [ROUTES.SIMULATOR, 'SIMULATOR PAGE'],
-    [ROUTES.SPLIT_BILL, 'SPLIT BILL PAGE'],
   ];
   it.each(pages)('%s renders %s', async (url, label) => {
     renderAt(url);

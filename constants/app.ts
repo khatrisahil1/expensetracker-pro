@@ -7,11 +7,9 @@
 export const STORAGE_KEYS = {
   /** Login screen theme before settings load: 'light' | 'dark'. */
   THEME: 'theme',
-  /** In-app notification history (JSON array). */
-  NOTIFICATIONS: 'app_notifications',
   /** '1' while Guest mode is on, so it survives a refresh. */
   DEMO_MODE: 'demo',
-  /** Guest-mode data (settings, transactions, vault items) as JSON, so a refresh keeps it. */
+  /** Guest-mode data (settings, transactions) as JSON, so a refresh keeps it. */
   DEMO_DATA: 'demo_data',
   /** Last streak milestone (7 or 30) that played its celebration. */
   STREAK_CELEBRATED: 'streak:lastCelebrated',
@@ -39,5 +37,9 @@ export const DAILY_REMINDER_HOUR = 21;
 /** Share of a budget at which a warning is sent; at 100% an "exceeded" alert is sent instead. */
 export const BUDGET_WARNING_PERCENT = 80;
 
-/** Most recent in-app notifications to keep. */
-export const MAX_STORED_NOTIFICATIONS = 50;
+/**
+ * AI features (Gemini: receipt scanning, AI insights). Off for the public release,
+ * because a Gemini key in the browser bundle can be copied by anyone. Turn back on
+ * only once the calls go through a server.
+ */
+export const AI_FEATURES_ENABLED = false;

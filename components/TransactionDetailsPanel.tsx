@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useStore, Transaction } from '../context/Store';
 import ReceiptScannerModal, { ReceiptScanResult } from './ReceiptScannerModal';
+import { AI_FEATURES_ENABLED } from '../constants/app';
 import { getCurrencySymbol } from '../utils/currency';
 import { compressImageFile, RECEIPT_MAX_SIDE } from '../utils/image';
 
@@ -67,7 +68,7 @@ const TransactionDetailsPanel: React.FC = () => {
                         {!isEditing && !isDeleting && (
                             <button onClick={() => setIsEditing(true)} className="size-10 rounded-full hover:bg-gray-100 dark:hover:bg-surface-darker text-text-light-muted flex items-center justify-center transition-all"><span aria-hidden="true" className="material-symbols-outlined">edit</span></button>
                         )}
-                        {isEditing && (
+                        {isEditing && AI_FEATURES_ENABLED && (
                             <button onClick={() => setShowScanner(true)} className="size-10 rounded-full hover:bg-gray-100 dark:hover:bg-surface-darker text-text-light-muted flex items-center justify-center transition-all" title="Scan receipt to autofill">
                                 <span aria-hidden="true" className="material-symbols-outlined">photo_camera</span>
                             </button>
